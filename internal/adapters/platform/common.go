@@ -35,15 +35,49 @@ func start(name string, args ...string) error {
 	return nil
 }
 
-var dataDirRe = regexp.MustCompile(`--user-data-dir=(.+?)(?:\s+--|$)`)
+// unquotedEnd ends an unquoted --user-data-dir value: the next option or a
+// link (claude://...) that the handler passed after it. Paths may hold spaces.
+var unquotedEnd = regexp.MustCompile(`\s+(--|"|[A-Za-z][A-Za-z0-9+.-]*://)`)
 
 // dataDirFromCommand extracts --user-data-dir from a process command line.
+// The value may be quoted ("--user-data-dir=C:\a b" or --user-data-dir="a b",
+// as Windows writes it) or not (as macOS and Linux show it).
 func dataDirFromCommand(cmdline string) string {
-	m := dataDirRe.FindStringSubmatch(strings.TrimSpace(cmdline))
-	if m == nil {
+	const flag = "--user-data-dir="
+	i := strings.Index(cmdline, flag)
+	if i < 0 {
 		return ""
 	}
-	return strings.Trim(strings.TrimSpace(m[1]), `"`)
+	rest := cmdline[i+len(flag):]
+	switch {
+	case i > 0 && cmdline[i-1] == '"': // "--user-data-dir=..."
+		rest, _, _ = strings.Cut(rest, `"`)
+	case strings.HasPrefix(rest, `"`): // --user-data-dir="..."
+		rest, _, _ = strings.Cut(rest[1:], `"`)
+	default:
+		if loc := unquotedEnd.FindStringIndex(rest); loc != nil {
+			rest = rest[:loc[0]]
+		}
+	}
+	return strings.TrimSpace(rest)
+}
+
+// regValue reads one string value from `reg query` output, whose lines look
+// like "    <name>    REG_SZ    <data>". The default value's name is
+// "(Default)" in English Windows, so callers pass "" to take the first value.
+// ok is false when the value isn't listed.
+func regValue(out, name string) (string, bool) {
+	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
+		line = strings.TrimSpace(line)
+		for _, typ := range []string{"    REG_SZ", "    REG_EXPAND_SZ"} {
+			n, data, found := strings.Cut(line, typ)
+			if !found || (name != "" && !strings.EqualFold(strings.TrimSpace(n), name)) {
+				continue
+			}
+			return strings.TrimSpace(data), true
+		}
+	}
+	return "", false
 }
 
 // posixQuote quotes a value for a POSIX shell.

@@ -18,4 +18,8 @@ Index of every document in this folder. This repo keeps Markdown only (no HTML r
 
 ## Unreleased change notes
 
-None. New work adds its note to `unreleased/`.
+| Change note | Status |
+|---|---|
+| [fix/linux-windows-signin-and-detection](unreleased/fix-linux-windows-signin-and-detection.md) | In review |
+
+New work adds its note to `unreleased/`.

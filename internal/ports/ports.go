@@ -42,6 +42,10 @@ type Platform interface {
 	RunningDesktop() (apps []RunningApp, ok bool)
 	// LaunchDesktop starts a new Claude desktop window ("" = default data folder).
 	LaunchDesktop(dataDir string) error
+	// RouteSignInLinks sends claude:// links (the sign-in callback) to the
+	// Claude desktop running on dataDir; "" puts the normal handler back. A
+	// no-op where the OS already hands links to the running app (macOS).
+	RouteSignInLinks(dataDir string) error
 	// FocusDesktop brings a running Claude desktop process to the front.
 	FocusDesktop(pid int) error
 	// QuitDesktop asks one Claude desktop process to quit gracefully.

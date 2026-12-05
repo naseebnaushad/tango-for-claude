@@ -74,33 +74,56 @@ func (Linux) RunningDesktop() ([]ports.RunningApp, bool) {
 		if err != nil || len(raw) == 0 {
 			continue
 		}
-		args := bytes.Split(bytes.TrimRight(raw, "\x00"), []byte{0})
-		base := filepath.Base(string(args[0]))
-		known := false
-		for _, n := range desktopNames {
-			if base == n {
-				known = true
-			}
-		}
-		if !known {
-			continue
-		}
-		app := ports.RunningApp{PID: pid}
-		helper := false
-		for _, a := range args[1:] {
-			s := string(a)
-			if bytes.HasPrefix(a, []byte("--type=")) {
-				helper = true
-			}
-			if v, ok := cut(s, "--user-data-dir="); ok {
-				app.DataDir = v
-			}
-		}
-		if !helper {
+		if app, ok := parseDesktopCmdline(pid, raw); ok {
 			apps = append(apps, app)
 		}
 	}
 	return apps, true
+}
+
+// parseDesktopCmdline reads one /proc/<pid>/cmdline. Electron rewrites its
+// command line as a single space-separated string (no NUL separators), so
+// both forms are handled. ok is false for other programs and helper processes.
+func parseDesktopCmdline(pid int, raw []byte) (ports.RunningApp, bool) {
+	args := bytes.Split(bytes.TrimRight(raw, "\x00"), []byte{0})
+	var exe string
+	var rest []string
+	if len(args) == 1 && !exists(string(args[0])) {
+		f := strings.Fields(string(args[0]))
+		if len(f) == 0 {
+			return ports.RunningApp{}, false
+		}
+		exe = f[0]
+		if line := string(args[0]); strings.Contains(line, " --type=") {
+			return ports.RunningApp{}, false
+		} else if d := dataDirFromCommand(line); d != "" {
+			rest = []string{"--user-data-dir=" + d}
+		}
+	} else {
+		exe = string(args[0])
+		for _, a := range args[1:] {
+			rest = append(rest, string(a))
+		}
+	}
+	known := false
+	for _, n := range desktopNames {
+		if filepath.Base(exe) == n {
+			known = true
+		}
+	}
+	if !known {
+		return ports.RunningApp{}, false
+	}
+	app := ports.RunningApp{PID: pid}
+	for _, s := range rest {
+		if strings.HasPrefix(s, "--type=") {
+			return ports.RunningApp{}, false
+		}
+		if v, ok := cut(s, "--user-data-dir="); ok {
+			app.DataDir = v
+		}
+	}
+	return app, true
 }
 
 func cut(s, prefix string) (string, bool) {
@@ -120,6 +143,88 @@ func (l Linux) LaunchDesktop(dataDir string) error {
 		return start(exe)
 	}
 	return start(exe, "--user-data-dir="+dataDir)
+}
+
+const (
+	linkScheme     = "x-scheme-handler/claude"
+	signInEntry    = "tango-for-claude-signin.desktop"
+	previousKey    = "X-Tango-Previous="
+	fallbackHandle = "com.anthropic.Claude.desktop"
+)
+
+func (l Linux) signInEntryPath() string {
+	data := os.Getenv("XDG_DATA_HOME")
+	if data == "" {
+		data = filepath.Join(l.HomeDir, ".local", "share")
+	}
+	return filepath.Join(data, "applications", signInEntry)
+}
+
+// desktopQuote quotes one argument for a .desktop Exec line, only when it
+// needs it: xdg-mime ignores a handler whose program is quoted.
+func desktopQuote(s string) string {
+	safe := s != ""
+	for _, c := range s {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("/._-+=,:@", c)) {
+			safe = false
+		}
+	}
+	if safe {
+		return s
+	}
+	r := strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "`", "\\\\`", "$", `\\$`, "%", "%%")
+	return `"` + r.Replace(s) + `"`
+}
+
+// RouteSignInLinks makes claude:// open "claude-desktop --user-data-dir=<dir>".
+// xdg-open starts a new process for each link, and Electron hands the link to
+// the window already running on the same data folder; without the flag the
+// link lands in the default profile. "" restores the handler that was set.
+func (l Linux) RouteSignInLinks(dataDir string) error {
+	path := l.signInEntryPath()
+	previous := ""
+	if raw, err := os.ReadFile(path); err == nil {
+		for _, line := range strings.Split(string(raw), "\n") {
+			if v, ok := cut(line, previousKey); ok {
+				previous = v
+			}
+		}
+	}
+	if dataDir == "" {
+		if !exists(path) {
+			return nil
+		}
+		if previous == "" {
+			previous = fallbackHandle
+		}
+		_, err := output("xdg-mime", "default", previous, linkScheme)
+		if rmErr := os.Remove(path); err == nil && rmErr != nil && !os.IsNotExist(rmErr) {
+			err = rmErr
+		}
+		return err
+	}
+	exe := l.ClaudeDesktopPath()
+	if exe == "" {
+		return os.ErrNotExist
+	}
+	if previous == "" { // not already routed (e.g. left over after a crash)
+		out, _ := output("xdg-mime", "query", "default", linkScheme)
+		previous = strings.TrimSpace(out)
+		if previous == "" || previous == signInEntry {
+			previous = fallbackHandle
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	entry := "[Desktop Entry]\nType=Application\nName=Claude (Tango sign-in)\nNoDisplay=true\n" +
+		"Exec=" + desktopQuote(exe) + " " + desktopQuote("--user-data-dir="+dataDir) + " %U\n" +
+		"MimeType=" + linkScheme + ";\n" + previousKey + previous + "\n"
+	if err := os.WriteFile(path, []byte(entry), 0o644); err != nil {
+		return err
+	}
+	_, err := output("xdg-mime", "default", signInEntry, linkScheme)
+	return err
 }
 
 // FocusDesktop uses wmctrl when installed; otherwise it reports that it can't.

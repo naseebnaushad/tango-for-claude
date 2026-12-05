@@ -361,7 +361,7 @@ func (p *Profiles) SignInStart(id string) error {
 	}
 	// On Linux the sign-in link starts a new claude-desktop process instead
 	// of reaching the open window, so point the link handler at this profile.
-	if err := p.Platform.RouteSignInLinks(mine); err != nil {
+	if err := p.Platform.RouteSignInLinks(p.DataDir(pr)); err != nil {
 		return ErrUser{"Couldn't send the sign-in link to this profile's window."}
 	}
 	if p.runningSet()[mine] {

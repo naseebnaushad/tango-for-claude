@@ -98,6 +98,57 @@ func (w Win) LaunchDesktop(dataDir string) error {
 	return start(exe, "--user-data-dir="+dataDir)
 }
 
+const (
+	linkKey     = `HKCU\Software\Classes\claude`
+	linkCmdKey  = linkKey + `\shell\open\command`
+	previousVal = "TangoPrevious" // the command to put back; "" = Tango made the key
+)
+
+// RouteSignInLinks points claude:// at "claude.exe --user-data-dir=<dir>".
+// Windows starts a new claude.exe for each link, and Electron hands the link
+// to the window already running on the same data folder; without the flag the
+// sign-in lands in the default profile. "" restores the previous command.
+func (w Win) RouteSignInLinks(dataDir string) error {
+	stored, _ := output("reg.exe", "query", linkCmdKey, "/v", previousVal)
+	previous, routed := regValue(stored, previousVal)
+	if dataDir == "" {
+		if !routed {
+			return nil
+		}
+		if previous == "" { // there was no handler before: remove Tango's
+			_, err := output("reg.exe", "delete", linkKey, "/f")
+			return err
+		}
+		if _, err := output("reg.exe", "add", linkCmdKey, "/ve", "/t", "REG_SZ", "/d", previous, "/f"); err != nil {
+			return err
+		}
+		_, err := output("reg.exe", "delete", linkCmdKey, "/v", previousVal, "/f")
+		return err
+	}
+	exe := w.ClaudeDesktopPath()
+	if exe == "" {
+		return os.ErrNotExist
+	}
+	if !routed {
+		cur, _ := output("reg.exe", "query", linkCmdKey, "/ve")
+		previous, _ = regValue(cur, "")
+		if previous == "" {
+			if _, err := output("reg.exe", "add", linkKey, "/ve", "/t", "REG_SZ", "/d", "URL:claude", "/f"); err != nil {
+				return err
+			}
+			if _, err := output("reg.exe", "add", linkKey, "/v", "URL Protocol", "/t", "REG_SZ", "/d", "", "/f"); err != nil {
+				return err
+			}
+		}
+		if _, err := output("reg.exe", "add", linkCmdKey, "/v", previousVal, "/t", "REG_SZ", "/d", previous, "/f"); err != nil {
+			return err
+		}
+	}
+	command := `"` + exe + `" "--user-data-dir=` + strings.TrimRight(dataDir, `\`) + `" "%1"`
+	_, err := output("reg.exe", "add", linkCmdKey, "/ve", "/t", "REG_SZ", "/d", command, "/f")
+	return err
+}
+
 // FocusDesktop activates the process's window.
 func (Win) FocusDesktop(pid int) error {
 	_, err := output("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",

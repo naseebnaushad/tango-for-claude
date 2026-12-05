@@ -87,6 +87,9 @@ func (m Mac) LaunchDesktop(dataDir string) error {
 	return err
 }
 
+// RouteSignInLinks does nothing: macOS hands claude:// links to the running app.
+func (Mac) RouteSignInLinks(string) error { return nil }
+
 // FocusDesktop brings that exact process to the front (macOS may ask once
 // to allow Tango for Claude to control System Events).
 func (m Mac) FocusDesktop(pid int) error {

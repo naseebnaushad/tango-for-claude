@@ -19,6 +19,7 @@ type fakePlatform struct {
 	noLinks   bool
 	focused   []int
 	autostart bool
+	routed    []string
 }
 
 func (f *fakePlatform) DefaultClaudeData() string { return "" }
@@ -29,6 +30,10 @@ func (f *fakePlatform) RunningDesktop() ([]ports.RunningApp, bool) {
 func (f *fakePlatform) LaunchDesktop(d string) error {
 	f.launched = append(f.launched, d)
 	f.running = append(f.running, ports.RunningApp{PID: 100 + len(f.launched), DataDir: d})
+	return nil
+}
+func (f *fakePlatform) RouteSignInLinks(d string) error {
+	f.routed = append(f.routed, d)
 	return nil
 }
 func (f *fakePlatform) FocusDesktop(pid int) error {
@@ -235,9 +240,15 @@ func TestSignInClosesOthersAndReopens(t *testing.T) {
 	if len(plat.quit) != 1 || plat.quit[0] != 7 || plat.launched[0] != p.Paths.DesktopDir(pr.ID) {
 		t.Fatal(plat.quit, plat.launched)
 	}
+	if len(plat.routed) != 1 || plat.routed[0] != p.Paths.DesktopDir(pr.ID) {
+		t.Fatal("sign-in links not sent to the profile:", plat.routed)
+	}
 	must(t, p.SignInDone())
 	if plat.launched[len(plat.launched)-1] != "" {
 		t.Fatal("default window not reopened")
+	}
+	if len(plat.routed) != 2 || plat.routed[1] != "" {
+		t.Fatal("link handler not restored:", plat.routed)
 	}
 }
 

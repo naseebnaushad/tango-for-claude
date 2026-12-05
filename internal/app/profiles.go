@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -122,11 +123,19 @@ func (p *Profiles) List() ([]ProfileView, error) {
 	return out, nil
 }
 
+// cleanPath makes data folders comparable: the one Tango launched with and the
+// one read back from the process list. Windows paths ignore case and may come
+// back with forward slashes or a trailing separator.
 func cleanPath(s string) string {
+	s = strings.TrimSpace(strings.Trim(s, `"`))
 	if s == "" {
 		return ""
 	}
-	return filepath.Clean(s)
+	s = filepath.Clean(s)
+	if runtime.GOOS == "windows" {
+		s = strings.ToLower(s)
+	}
+	return s
 }
 
 func (p *Profiles) runningSet() map[string]bool {
@@ -350,10 +359,19 @@ func (p *Profiles) SignInStart(id string) error {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
+	// On Linux the sign-in link starts a new claude-desktop process instead
+	// of reaching the open window, so point the link handler at this profile.
+	if err := p.Platform.RouteSignInLinks(p.DataDir(pr)); err != nil {
+		return ErrUser{"Couldn't send the sign-in link to this profile's window."}
+	}
 	if p.runningSet()[mine] {
 		return nil
 	}
-	return p.Platform.LaunchDesktop(p.DataDir(pr))
+	if err := p.Platform.LaunchDesktop(p.DataDir(pr)); err != nil {
+		_ = p.Platform.RouteSignInLinks("")
+		return err
+	}
+	return nil
 }
 
 // SignInDone reopens the windows that SignInStart closed.
@@ -362,7 +380,7 @@ func (p *Profiles) SignInDone() error {
 	reopen := p.reopen
 	p.reopen, p.signInID = nil, ""
 	p.mu.Unlock()
-	var firstErr error
+	firstErr := p.Platform.RouteSignInLinks("")
 	for _, d := range reopen {
 		if err := p.Platform.LaunchDesktop(d); err != nil && firstErr == nil {
 			firstErr = err

@@ -2,6 +2,22 @@
 
 All notable changes, in user terms. Written by `/promote` only.
 
+## 0.1.0-beta.3 (2026-12-05)
+Sign-in and profile status now work on Linux and Windows.
+
+### Fixed
+- **Signing in to a new desktop profile signed in the default profile instead** (Linux, Windows). The sign-in link opened a default Claude window. During sign-in Tango now sends the link to the profile you're signing in to, then puts the normal link handler back.
+- **Open profiles never showed as running on Linux.** Opening a profile that was already open started a second copy, the sign-in helper didn't close the other windows, and sync treated Claude as closed. Tango now recognises running Claude windows on Linux.
+- **An open profile could show as closed on Windows** when its folder came back with different letter case or quotes.
+
+### Upgrading from beta.2
+- Install over beta.2. Profiles, sign-ins, backups and settings are kept.
+- If a profile signed in to the wrong seat before this fix, use **Sign in** on it again.
+
+### Known issues
+- Same as beta.2. Windows, including this fix, still hasn't been tried on a real PC.
+- Linux: if Claude logs `safeStorage not available`, a profile's sign-in may not survive a restart. Add `--password-store=gnome-libsecret` to `~/.config/claude-desktop-flags.conf`.
+
 ## 0.1.0-beta.2 (2026-11-21)
 The app is renamed to **Tango for Claude** (it was "Tandem for Claude" in beta.1).
 

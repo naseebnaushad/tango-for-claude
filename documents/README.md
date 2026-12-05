@@ -14,12 +14,9 @@ Index of every document in this folder. This repo keeps Markdown only (no HTML r
 | 0.1.0 | Alpha | [Change note: feature/profile-manager](v0.1.0/alpha/changes/feature-profile-manager.md) | Compiled into 0.1.0-beta.1 |
 | 0.1.0 | Alpha | [Change note: fix/release-asset-names](v0.1.0/alpha/changes/fix-release-asset-names.md) | Compiled into 0.1.0-beta.2 |
 | 0.1.0 | Alpha | [Change note: fix/rename-to-tango](v0.1.0/alpha/changes/fix-rename-to-tango.md) | Compiled into 0.1.0-beta.2 |
+| 0.1.0 | Alpha | [Change note: fix/linux-windows-signin-and-detection](v0.1.0/alpha/changes/fix-linux-windows-signin-and-detection.md) | Compiled into 0.1.0-beta.3 |
 | — | — | [CHANGELOG](CHANGELOG.md) | — |
 
 ## Unreleased change notes
 
-| Change note | Status |
-|---|---|
-| [fix/linux-windows-signin-and-detection](unreleased/fix-linux-windows-signin-and-detection.md) | In review |
-
-New work adds its note to `unreleased/`.
+None. New work adds its note to `unreleased/`.
